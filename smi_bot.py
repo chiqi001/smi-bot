@@ -43,6 +43,7 @@ SYMBOLS = [
     ("yahoo", "ZW=F",     "WHEAT"),
     ("yahoo", "ZC=F",     "CORN"),
     ("yahoo", "CC=F",     "COCOA"),
+    ("yahoo", "OJ=F",     "ORANGE"), 
     # ("binance", "BTCUSDT", "BTCUSDT"),   # krypto, gdyby kiedyś było potrzebne
 ]
 
