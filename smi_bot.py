@@ -273,15 +273,18 @@ def fetch(source, symbol, interval):
 
 
 def bars_ok(source, symbol, interval, bar_t):
-    """Czy dane wokół tej świecy są kompletne (tylko Yahoo; Binance jest ciągły)."""
+    """Czy dane tuż przy tej świecy są kompletne (tylko Yahoo; Binance jest ciągły).
+
+    Sprawdzamy tylko ostatnie 4 godziny przed zamknięciem świecy. Szersze okno
+    (np. 25 świec, z których liczy się SMI) łapało przerwę weekendową / skróconą
+    sesję po święcie i w poniedziałek rano fałszywie blokowało wszystkie futures."""
     if source != "yahoo" or interval not in ("1h", "4h"):
         return True
     raw = _cache.get((symbol, "1h"))
     if not raw:
         return True
     step = INTERVAL_SEC[interval]
-    # okno, z którego liczy się SMI (~25 świec) – dziura w nim przekłamuje wynik
-    return data_ok(raw, bar_t + step, 25 * step // 3600)
+    return data_ok(raw, bar_t + step, 4)
 
 
 # ---------------------------- SMI (1:1 z Pine) ----------------------------
@@ -502,12 +505,13 @@ def check_all(status_only=False):
                 emoji, label, enabled = EVENT_TEXT[kind]
                 if not enabled:
                     continue
+                z = zone_info(smi, i, kind)
                 if not bars_ok(source, symbol, interval, bars[i]["t"]):
-                    print(f"[{name} {interval}] pominięto sygnał {fmt_time(bars[i]['t'])} – "
-                          f"niepełne dane (święto / dziura w danych Yahoo)")
-                    continue
-                alerts.append((bars[i]["t"], name, interval, kind, bars[i]["c"], smi[i],
-                               zone_info(smi, i, kind)))
+                    # nie gubimy sygnału – wysyłamy go z ostrzeżeniem
+                    print(f"[{name} {interval}] UWAGA: podejrzana dziura w danych przy świecy "
+                          f"{fmt_time(bars[i]['t'])} – wysyłam z ostrzeżeniem")
+                    z += "  ⚠️ dane Yahoo mogą być niepełne"
+                alerts.append((bars[i]["t"], name, interval, kind, bars[i]["c"], smi[i], z))
             state[key] = last_t
         time.sleep(0.5)  # grzecznie wobec Yahoo
     if alerts:
@@ -532,10 +536,11 @@ def replay(day, send_all=False):
             smi = calc_smi(bars)
             events, _ = find_events(bars, smi)
             for i, kind in events:
-                if fmt_time(bars[i]["t"]).startswith(day) and EVENT_TEXT[kind][2] \
-                        and bars_ok(source, symbol, interval, bars[i]["t"]):
-                    found.append((bars[i]["t"], name, interval, kind, bars[i]["c"], smi[i],
-                                  zone_info(smi, i, kind)))
+                if fmt_time(bars[i]["t"]).startswith(day) and EVENT_TEXT[kind][2]:
+                    z = zone_info(smi, i, kind)
+                    if not bars_ok(source, symbol, interval, bars[i]["t"]):
+                        z += "  ⚠️ dane Yahoo mogą być niepełne"
+                    found.append((bars[i]["t"], name, interval, kind, bars[i]["c"], smi[i], z))
         time.sleep(0.5)
     found.sort(key=lambda a: (a[0], a[1]))
     print(f"Sygnały z {day}: {len(found)}")
