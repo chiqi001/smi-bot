@@ -2,8 +2,11 @@ name: SMI Bot
 
 on:
   schedule:
-    - cron: "35 * * * *"     # start przed pełną godziną, bot czeka i sprawdza zaraz po zamknięciu świecy
-    - cron: "5 * * * *"      # zapas, gdyby GitHub opóźnił / pominął start
+    # Jedno zadanie działa ~5,5 h i samo sprawdza rynek o :01 i :16 każdej godziny.
+    # Harmonogram co godzinę tylko pilnuje, żeby kolejne zadanie czekało w kolejce
+    # i ruszyło od razu po poprzednim (GitHub trzyma max 1 oczekujące – resztę anuluje,
+    # dlatego w Actions widać anulowane uruchomienia; to normalne).
+    - cron: "20 * * * *"
   workflow_dispatch:          # przycisk "Run workflow" do ręcznego testu
     inputs:
       test:
@@ -26,7 +29,7 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
 
@@ -63,15 +66,11 @@ jobs:
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-        run: |
-          if [ "${{ github.event_name }}" = "schedule" ]; then
-            python smi_bot.py --hourly
-          else
-            python smi_bot.py
-          fi
+        if: github.event_name == 'schedule'
+        run: python smi_bot.py --run-for 330
 
       - name: Zapisz stan
-        if: always()
+        if: always() && github.event_name == 'schedule'
         uses: actions/cache/save@v4
         with:
           path: smi_state.json

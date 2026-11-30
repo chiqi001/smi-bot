@@ -573,6 +573,27 @@ def hourly():
         check_all()
 
 
+def run_for(minutes):
+    """Tryb dla GitHub Actions: jedno zadanie działa kilka godzin i samo sprawdza
+    rynek o stałych porach (:01 forex/złoto, :16 futures/VIX), więc opóźnienia
+    harmonogramu GitHuba nie przesuwają godzin powiadomień."""
+    deadline = time.time() + minutes * 60
+    print(f"--- start {fmt_time(time.time())}, działam do {fmt_time(deadline)}")
+    check_all()                         # nadrób to, co mogło zostać pominięte
+    while True:
+        now = time.time()
+        hour = math.floor(now / 3600) * 3600
+        nxt = min(t for t in (hour + 60, hour + 16 * 60 + 20, hour + 3600 + 60) if t > now)
+        if nxt > deadline:
+            break
+        time.sleep(nxt - now)
+        print(f"--- sprawdzenie {fmt_time(time.time())}")
+        try:
+            check_all()
+        except Exception as e:
+            print(f"Błąd: {e}", file=sys.stderr)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--loop", action="store_true", help="działaj non stop")
@@ -581,6 +602,7 @@ def main():
     ap.add_argument("--replay", metavar="RRRR-MM-DD", help="wyślij ostatni sygnał z danego dnia")
     ap.add_argument("--all", action="store_true", help="z --replay: wyślij wszystkie sygnały z dnia")
     ap.add_argument("--hourly", action="store_true", help="tryb GitHub Actions: sprawdź zaraz po pełnej godzinie")
+    ap.add_argument("--run-for", type=int, metavar="MINUTY", help="tryb GitHub Actions: działaj przez N minut")
     a = ap.parse_args()
 
     for iv in INTERVALS:
@@ -594,6 +616,9 @@ def main():
         return
     if a.status:
         check_all(status_only=True)
+        return
+    if a.run_for:
+        run_for(a.run_for)
         return
     if a.hourly:
         hourly()
